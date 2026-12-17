@@ -200,11 +200,11 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F5F9FC] text-[#0F243D] lg:flex-row">
+    <div className="mx-auto flex h-[100dvh] w-full max-w-[640px] flex-col overflow-hidden border-x border-[#DCE7F2] bg-[#F5F9FC] text-[#0F243D]">
       {/* Desktop Info Sidebar (Left Column) */}
       <aside
         aria-label="Información del Dr. Julio Barrantes"
-        className="hidden h-full w-[350px] shrink-0 overflow-y-auto border-r border-[#DCE7F2] bg-white px-6 py-6 lg:block xl:w-[380px]"
+        className="hidden h-full w-[350px] shrink-0 overflow-y-auto border-r border-[#DCE7F2] bg-white px-6 py-6 nolg:block nolg:w-[380px]"
       >
         <DoctorInfoPanel
           config={DOCTOR_CONFIG}
@@ -215,9 +215,9 @@ export default function App() {
       {/* Primary Chat Workspace */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Compact Top Bar (<= 56px on mobile) */}
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#DCE7F2] bg-white/95 px-4 backdrop-blur-md lg:h-16 lg:px-8">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#DCE7F2] bg-white/95 px-4 backdrop-blur-md nolg:h-16 nolg:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#DCE7F2] bg-white p-0.5 shadow-2xs lg:hidden">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#DCE7F2] bg-white p-0.5 shadow-2xs nolg:hidden">
               <img
                 src={`${import.meta.env.BASE_URL}assets/aistudio/937446252_122140153257415038_8040776205223912750_n_e216c27a.jpg`}
                 alt="Logo Dr. Julio Barrantes — Consulta de Diabetes"
@@ -226,15 +226,15 @@ export default function App() {
               />
             </div>
             <div className="min-w-0">
-              <p className="truncate font-[var(--font-display)] text-[16px] font-bold leading-tight text-[#0F243D] lg:hidden">
+              <p className="truncate font-[var(--font-display)] text-[16px] font-bold leading-tight text-[#0F243D] nolg:hidden">
                 {DOCTOR_CONFIG.doctorName}
               </p>
-              <p className="hidden truncate font-[var(--font-display)] text-[17px] font-bold leading-tight text-[#0F243D] lg:block">
+              <p className="hidden truncate font-[var(--font-display)] text-[17px] font-bold leading-tight text-[#0F243D] nolg:block">
                 Asistente · {DOCTOR_CONFIG.doctorName}
               </p>
               <p className="truncate text-[12.5px] text-[#5B728A]">
-                <span className="lg:hidden">{DOCTOR_CONFIG.specialtyLine}</span>
-                <span className="hidden lg:inline">
+                <span className="nolg:hidden">{DOCTOR_CONFIG.specialtyLine}</span>
+                <span className="hidden nolg:inline">
                   {DOCTOR_CONFIG.specialtyLine} · No guardamos datos médicos
                 </span>
               </p>
@@ -246,7 +246,7 @@ export default function App() {
               type="button"
               onClick={() => setIsInfoSheetOpen(true)}
               aria-label="Ver datos de contacto y horario"
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-[13.5px] font-medium text-[#165BB8] transition-colors hover:bg-[#EEF5FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#165BB8] lg:hidden"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-[13.5px] font-medium text-[#165BB8] transition-colors hover:bg-[#EEF5FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#165BB8] nolg:hidden"
             >
               <Info className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
               <span className="whitespace-nowrap">Info</span>
@@ -269,7 +269,7 @@ export default function App() {
         {/* Scrollable Chat Conversation Area */}
         <main
           aria-label="Conversación con el asistente del Dr. Julio Barrantes"
-          className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8 lg:py-7"
+          className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 nolg:px-8 nolg:py-7"
         >
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 pb-2">
             {messages.map((msg) => (
@@ -284,7 +284,7 @@ export default function App() {
         </main>
 
         {/* Bottom Thumb-Zone: Quick Questions + Message Composer */}
-        <footer className="shrink-0 border-t border-[#DCE7F2] bg-white px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8">
+        <footer className="shrink-0 border-t border-[#DCE7F2] bg-white px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 nolg:px-8">
           <div className="mx-auto w-full max-w-3xl">
             {/* Quick-question horizontal button rail */}
             <div
@@ -346,7 +346,7 @@ export default function App() {
       {/* Mobile Bottom Sheet for Doctor & Contact Info */}
       {isInfoSheetOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end bg-[#0F243D]/45 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-50 flex items-end bg-[#0F243D]/45 backdrop-blur-xs nolg:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Información del Dr. Julio Barrantes"
