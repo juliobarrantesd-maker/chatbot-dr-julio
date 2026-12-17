@@ -1,0 +1,6 @@
+{
+  "name": "Dr. Julio Barrantes — Diabetología",
+  "description": "Asistente de citas del Dr. Julio Barrantes (Diabetología - Control del Azúcar) en Managua. Consulte servicios, precio, horario, ubicación, modalidades y agende por WhatsApp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
