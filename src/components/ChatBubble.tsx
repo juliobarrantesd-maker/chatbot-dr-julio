@@ -55,7 +55,7 @@ export function ChatBubble({ message, onSelectSuggestion }: ChatBubbleProps) {
           <AlertTriangle className="h-4.5 w-4.5" strokeWidth={2.2} aria-hidden="true" />
         ) : (
           <img
-            src="/assets/aistudio/937446252_122140153257415038_8040776205223912750_n_e216c27a.jpg"
+            src={`${import.meta.env.BASE_URL}assets/aistudio/937446252_122140153257415038_8040776205223912750_n_e216c27a.jpg`}
             alt="Asistente del Dr. Julio Barrantes"
             referrerPolicy="no-referrer"
             className="h-full w-full rounded-full object-contain"

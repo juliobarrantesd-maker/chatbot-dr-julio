@@ -63,7 +63,7 @@ export function DoctorInfoPanel({ config, onQuickAction }: DoctorInfoPanelProps)
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#DCE7F2] bg-white p-0.5 shadow-2xs">
               <img
-                src="/assets/aistudio/937446252_122140153257415038_8040776205223912750_n_e216c27a.jpg"
+                src={`${import.meta.env.BASE_URL}assets/aistudio/937446252_122140153257415038_8040776205223912750_n_e216c27a.jpg`}
                 alt="Logo Dr. Julio Barrantes — Consulta de Diabetes"
                 referrerPolicy="no-referrer"
                 className="h-full w-full rounded-full object-contain"

@@ -5,7 +5,10 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  // GitHub Pages: relative base so it works under /chatbot-dr-julio/
+
   return {
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
