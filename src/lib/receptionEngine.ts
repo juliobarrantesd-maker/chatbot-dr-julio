@@ -142,6 +142,29 @@ const MEDICATION_PHRASES = [
 ];
 
 const MEDICATION_WORDS = [
+  'causa',
+  'causas',
+  'sintoma',
+  'sintomas',
+  'hipoglucemia',
+  'hiperglucemia',
+  'hipoglicemia',
+  'hiperglicemia',
+  'enfermedad',
+  'enfermedades',
+  'complicaciones',
+  'neuropatia',
+  'retinopatia',
+  'metformina',
+  'sitagliptina',
+  'empagliflozina',
+  'dapagliflozina',
+  'gliclazida',
+  'enalapril',
+  'atorvastatina',
+  'insulina',
+  'tomar',
+  'tomo',
   'medicamento',
   'medicamentos',
   'medicina',
@@ -268,6 +291,35 @@ const HEALTH_PROBLEM_PHRASES = [
   'se me duermen',
   'tengo cansancio',
   'mucha fatiga',
+  'cual es la causa',
+  'cuales son las causas',
+  'cual es el motivo',
+  'por que se baja',
+  'por que se sube',
+  'por que baja',
+  'por que sube',
+  'baja el azucar',
+  'sube el azucar',
+  'se me baja',
+  'se me sube',
+  'puedo tomar',
+  'debo tomar',
+  'puedo usar',
+  'es malo tomar',
+  'es bueno tomar',
+  'es peligroso',
+  'que hago si',
+  'que hacer si',
+  'que hago con',
+  'como bajar',
+  'como subir',
+  'como controlar',
+  'como curar',
+  'se cura',
+  'tiene cura',
+  'efectos secundarios',
+  'interaccion',
+  'embarazo y diabetes',
 ];
 
 const MEDICAL_VALUE_PATTERNS: RegExp[] = [
@@ -495,16 +547,85 @@ function buildEmergencyMessage(config: DoctorAssistantConfig): ChatMessage {
   };
 }
 
+const BOOKING_SLOTS = [
+  '8:30 a.m.',
+  '9:00 a.m.',
+  '9:30 a.m.',
+  '10:00 a.m.',
+  '10:30 a.m.',
+  '11:00 a.m.',
+  '11:30 a.m.',
+];
+
+const REMOTE_BOOKING_LABEL = 'Domicilio o en línea';
+
+function slotReplyLabel(slot: string): string {
+  return `Sábado ${slot}`;
+}
+
+function bookingSuggestedReplies(): string[] {
+  return [...BOOKING_SLOTS.map(slotReplyLabel), REMOTE_BOOKING_LABEL];
+}
+
 function buildSafetyBoundaryMessage(config: DoctorAssistantConfig): ChatMessage {
   return {
     id: createId(),
     sender: 'assistant',
     variant: 'safety',
-    title: 'Debe ser revisado por su doctor',
-    text: `No puedo darle consejos médicos ni interpretar síntomas o resultados, ya que soy únicamente un asistente informativo. Su caso tiene que ser revisado directamente por su doctor.\n\nSi es una emergencia, por favor visite el hospital más cercano de inmediato. Si desea pasar consulta de diabetes con el ${config.doctorName}, con gusto puede agendar su cita.`,
+    title: 'Esto necesita valoración presencial',
+    text: `No puedo responder eso, porque es un caso que necesita valoración presencial de un médico.\n\nSi quiere, le ayudo a agendar su cita con el ${config.doctorName}. Las citas presenciales son los sábados de 8:30 a.m. a 12:00 m.\n\n¿A qué hora le queda mejor?`,
     footnote:
-      'Por este medio no brindamos consejos médicos, diagnósticos ni recomendaciones de medicamentos.',
-    suggestedReplies: ['Agendar una cita', 'Servicios', 'Precio'],
+      'Por este medio no brindamos consejos médicos, diagnósticos ni recomendaciones de medicamentos. Si es una emergencia, vaya al hospital más cercano.',
+    suggestedReplies: bookingSuggestedReplies(),
+    timestamp: formatCurrentTime(),
+  };
+}
+
+function findSelectedSlot(rawText: string): string | null {
+  const wanted = rawText.trim().toLowerCase();
+  const found = BOOKING_SLOTS.find(
+    (slot) => slotReplyLabel(slot).toLowerCase() === wanted
+  );
+  return found ?? null;
+}
+
+function buildSlotBookingMessage(
+  config: DoctorAssistantConfig,
+  slot: string
+): ChatMessage {
+  const presencialMsg = `Hola, quiero agendar una cita presencial de diabetes con el Dr. Julio Barrantes el sábado a las ${slot} en Clínica Seniors.`;
+
+  return {
+    id: createId(),
+    sender: 'assistant',
+    variant: 'whatsapp',
+    text: `Perfecto, sábado a las ${slot}. Toque el botón para escribirnos por WhatsApp y le confirmamos su cita.`,
+    whatsappOptions: [
+      {
+        id: 'presencial-doctor',
+        label: `Sábado ${slot} · Escribir al Dr. Julio`,
+        subtitle: `WhatsApp ${config.doctorName} · ${config.doctorWhatsappDisplay}`,
+        whatsappUrl: buildWhatsAppUrl(config.doctorWhatsappNumber, presencialMsg),
+      },
+      {
+        id: 'presencial-clinica',
+        label: `Sábado ${slot} · Escribir a la clínica`,
+        subtitle: `WhatsApp ${config.clinicName} · ${config.clinicWhatsappDisplay}`,
+        whatsappUrl: buildWhatsAppUrl(config.clinicWhatsappNumber, presencialMsg),
+      },
+    ],
+    suggestedReplies: ['Cambiar la hora'],
+    timestamp: formatCurrentTime(),
+  };
+}
+
+function buildAskHourMessage(config: DoctorAssistantConfig): ChatMessage {
+  return {
+    id: createId(),
+    sender: 'assistant',
+    variant: 'default',
+    text: `Con gusto. Las citas presenciales con el ${config.doctorName} son los sábados de 8:30 a.m. a 12:00 m., en ${config.clinicName}.\n\n¿A qué hora le queda mejor?`,
+    suggestedReplies: bookingSuggestedReplies(),
     timestamp: formatCurrentTime(),
   };
 }
@@ -677,9 +798,7 @@ function buildContactMessage(config: DoctorAssistantConfig): ChatMessage {
   };
 }
 
-function buildDirectBookingMessage(config: DoctorAssistantConfig): ChatMessage {
-  const presencialMsg =
-    'Hola, quiero agendar una cita presencial de diabetes con el Dr. Julio Barrantes el sábado en Clínica Seniors.';
+function buildRemoteBookingMessage(config: DoctorAssistantConfig): ChatMessage {
   const remoteMsg =
     'Hola, quiero agendar una cita de diabetes con el Dr. Julio Barrantes (domicilio o en línea).';
 
@@ -687,20 +806,8 @@ function buildDirectBookingMessage(config: DoctorAssistantConfig): ChatMessage {
     id: createId(),
     sender: 'assistant',
     variant: 'whatsapp',
-    text: 'Con gusto. Toque el botón para escribirnos por WhatsApp y le confirmamos su cita.',
+    text: 'Con gusto. La consulta a domicilio o en línea se coordina por WhatsApp, con día y hora. Toque el botón y le confirmamos.',
     whatsappOptions: [
-      {
-        id: 'presencial-doctor',
-        label: 'Cita presencial (sábado) · Escribir al Dr. Julio',
-        subtitle: `WhatsApp ${config.doctorName} · ${config.doctorWhatsappDisplay}`,
-        whatsappUrl: buildWhatsAppUrl(config.doctorWhatsappNumber, presencialMsg),
-      },
-      {
-        id: 'presencial-clinica',
-        label: 'Cita presencial (sábado) · Escribir a la clínica',
-        subtitle: `WhatsApp ${config.clinicName} · ${config.clinicWhatsappDisplay}`,
-        whatsappUrl: buildWhatsAppUrl(config.clinicWhatsappNumber, presencialMsg),
-      },
       {
         id: 'remota',
         label: 'Cita a domicilio o en línea',
@@ -757,7 +864,7 @@ export function handleQuickAction(
     case 'modalidades':
       return buildModalitiesMessage(config);
     case 'agendar':
-      return buildDirectBookingMessage(config);
+      return buildAskHourMessage(config);
   }
 }
 
@@ -767,6 +874,18 @@ export function processUserInput(
 ): ChatMessage {
   const trimmed = rawText.trim();
   const normalized = normalizeText(trimmed);
+
+  // 0. Hour chosen from the booking buttons
+  const selectedSlot = findSelectedSlot(trimmed);
+  if (selectedSlot) {
+    return buildSlotBookingMessage(config, selectedSlot);
+  }
+  if (trimmed === REMOTE_BOOKING_LABEL) {
+    return buildRemoteBookingMessage(config);
+  }
+  if (trimmed === 'Cambiar la hora') {
+    return buildAskHourMessage(config);
+  }
 
   // 1. Emergency triage ALWAYS overrides everything
   if (detectEmergency(normalized)) {

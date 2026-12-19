@@ -37,7 +37,7 @@ export const DOCTOR_CONFIG: DoctorAssistantConfig = {
     'Hola, soy el asistente del Dr. Julio Barrantes. ¿En qué le puedo ayudar?',
 
   // Horario y precio de consulta presencial
-  inPersonHours: 'Solo sábados de 8:00 a.m. a 12:00 p.m.',
+  inPersonHours: 'Solo sábados de 8:30 a.m. a 12:00 p.m.',
   appointmentOnlyNotice: 'Únicamente previa cita.',
   inPersonPrice: 'C$750',
   remotePriceNotice:
@@ -74,7 +74,7 @@ export const DOCTOR_CONFIG: DoctorAssistantConfig = {
         'Consulta de diabetes en Clínica Seniors (De Tica Bus, media cuadra al norte, Managua).',
       priceNote: 'C$750',
       coordinationNote:
-        'Solo sábados de 8:00 a.m. a 12:00 p.m., únicamente previa cita por WhatsApp al (505) 7742-1553 / (505) 8588-2998.',
+        'Solo sábados de 8:30 a.m. a 12:00 p.m., únicamente previa cita por WhatsApp al (505) 7742-1553 / (505) 8588-2998.',
     },
     {
       id: 'domicilio',

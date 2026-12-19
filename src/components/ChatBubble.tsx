@@ -17,7 +17,6 @@ export function ChatBubble({ message, onSelectSuggestion }: ChatBubbleProps) {
   const isUser = message.sender === 'user';
   const isEmergency = message.variant === 'emergency';
   const isSafety = message.variant === 'safety';
-  const isWhatsApp = message.variant === 'whatsapp';
 
   if (isUser) {
     return (
@@ -184,7 +183,7 @@ export function ChatBubble({ message, onSelectSuggestion }: ChatBubbleProps) {
           )}
 
           {/* Two large direct WhatsApp booking buttons */}
-          {isWhatsApp && message.whatsappOptions && message.whatsappOptions.length > 0 && (
+          {message.whatsappOptions && message.whatsappOptions.length > 0 && (
             <div className="mt-3.5 space-y-2.5 border-t border-[#E8F0F8] pt-3.5">
               {message.whatsappOptions.map((option) => (
                 <a

@@ -80,7 +80,7 @@ export function DoctorInfoPanel({ config, onQuickAction }: DoctorInfoPanelProps)
           </div>
 
           <p className="mt-3 rounded-xl bg-[#F0F6FD] px-3.5 py-2.5 text-[13.5px] leading-snug text-[#103A73]">
-            Consulta presencial en {config.clinicName} solo sábados de 8:00 a.m. a 12:00 p.m., únicamente previa cita.
+            Consulta presencial en {config.clinicName} solo sábados de 8:30 a.m. a 12:00 p.m., únicamente previa cita.
           </p>
 
           <button
