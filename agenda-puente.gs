@@ -79,7 +79,7 @@ function registrarUso_(p) {
   }
   u.appendRow([
     fmt_(new Date(), 'yyyy-MM-dd HH:mm'),
-    String(p.sid || '').slice(0, 12),
+    String(p.v || '').slice(0, 12),
     String(p.ev || '').slice(0, 40),
     String(p.d || '').slice(0, 120)
   ]);
@@ -88,8 +88,12 @@ function registrarUso_(p) {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (p.action === 'log') {
-    registrarUso_(p);
-    return json_({ ok: true });
+    try {
+      registrarUso_(p);
+      return json_({ ok: true });
+    } catch (err) {
+      return json_({ ok: false, error: String(err) });
+    }
   }
   var lista = sabados_();
   var sh = hoja_();

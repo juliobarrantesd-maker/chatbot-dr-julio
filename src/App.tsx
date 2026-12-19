@@ -120,7 +120,7 @@ const VISIT_ID = Math.random().toString(36).slice(2, 10);
 function logUso(ev: string, d = '') {
   try {
     void fetch(
-      `${AGENDA_URL}?action=log&sid=${VISIT_ID}&ev=${encodeURIComponent(ev)}&d=${encodeURIComponent(d.slice(0, 120))}`,
+      `${AGENDA_URL}?action=log&v=${VISIT_ID}&ev=${encodeURIComponent(ev)}&d=${encodeURIComponent(d.slice(0, 120))}`,
       { keepalive: true }
     ).catch(() => undefined);
   } catch {
