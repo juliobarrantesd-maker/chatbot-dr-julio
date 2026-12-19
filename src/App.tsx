@@ -161,10 +161,13 @@ export default function App() {
   const [inputValue, setInputValue] = useState('');
   const [isInfoSheetOpen, setIsInfoSheetOpen] = useState(false);
 
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const lastMessageRef = useRef<HTMLDivElement | null>(null);
 
+  // Al llegar una respuesta nueva, la pantalla se acomoda al INICIO de esa
+  // respuesta (no al final), para que se lea completa sin tener que subir.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (messages.length <= 1) return;
+    lastMessageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [messages]);
 
   const sendMessage = (text: string) => {
@@ -272,14 +275,18 @@ export default function App() {
           className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 nolg:px-8 nolg:py-7"
         >
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 pb-2">
-            {messages.map((msg) => (
-              <ChatBubble
+            {messages.map((msg, index) => (
+              <div
                 key={msg.id}
-                message={msg}
-                onSelectSuggestion={(reply) => sendMessage(reply)}
-              />
+                ref={index === messages.length - 1 ? lastMessageRef : undefined}
+                className="scroll-mt-2"
+              >
+                <ChatBubble
+                  message={msg}
+                  onSelectSuggestion={(reply) => sendMessage(reply)}
+                />
+              </div>
             ))}
-            <div ref={messagesEndRef} />
           </div>
         </main>
 
