@@ -557,62 +557,208 @@ export const BOOKING_SLOTS = [
   '11:30 a.m.',
 ];
 
-const REMOTE_BOOKING_LABEL = 'Domicilio o en línea';
+export const REMOTE_BOOKING_LABEL = 'Domicilio o en línea';
+const NEXT_SATURDAY_PREFIX = 'Próximo sábado · ';
+const OTHER_MONTH_LABEL = 'Otro mes';
+const OTHER_SATURDAY_LABEL = 'Otro sábado';
 
-export function slotReplyLabel(slot: string): string {
-  return `Sábado ${slot}`;
+export interface SabadoInfo {
+  /** yyyy-MM-dd */
+  fecha: string;
+  taken: string[];
+  cerrado: boolean;
 }
 
-function bookingSuggestedReplies(): string[] {
-  return [...BOOKING_SLOTS.map(slotReplyLabel), REMOTE_BOOKING_LABEL];
+const MESES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+const MESES_CORTO = [
+  'ene', 'feb', 'mar', 'abr', 'may', 'jun',
+  'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
+];
+
+function dateParts(fecha: string): { y: number; m: number; d: number } {
+  const [y, m, d] = fecha.split('-').map((n) => parseInt(n, 10));
+  return { y, m, d };
 }
 
-function buildSafetyBoundaryMessage(config: DoctorAssistantConfig): ChatMessage {
+function mesKey(fecha: string): string {
+  return fecha.slice(0, 7);
+}
+
+function sabadoLabel(fecha: string): string {
+  const { m, d } = dateParts(fecha);
+  return `Sáb ${d} ${MESES_CORTO[m - 1]}`;
+}
+
+function fechaLarga(fecha: string): string {
+  const { m, d } = dateParts(fecha);
+  return `sábado ${d} de ${MESES[m - 1]}`;
+}
+
+function mesLabel(key: string): string {
+  const m = parseInt(key.slice(5, 7), 10);
+  const name = MESES[m - 1];
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function isSabadoLleno(s: SabadoInfo): boolean {
+  return s.cerrado || s.taken.length >= BOOKING_SLOTS.length;
+}
+
+function mesesDisponibles(agenda: SabadoInfo[]): string[] {
+  const keys: string[] = [];
+  agenda.forEach((s) => {
+    const k = mesKey(s.fecha);
+    if (!keys.includes(k)) keys.push(k);
+  });
+  return keys;
+}
+
+function proximoSabadoAbierto(agenda: SabadoInfo[]): SabadoInfo | undefined {
+  return agenda.find((s) => !isSabadoLleno(s));
+}
+
+/** Botones que salen tachados: sin horas, sábado lleno/cerrado o mes lleno */
+export function isReplyUnavailable(
+  message: ChatMessage,
+  reply: string,
+  agenda: SabadoInfo[]
+): boolean {
+  const picker = message.picker;
+  if (!picker) return false;
+  if (picker.kind === 'hour') {
+    const s = agenda.find((x) => x.fecha === picker.date);
+    return s ? s.cerrado || s.taken.includes(reply) : false;
+  }
+  if (picker.kind === 'saturday') {
+    const s = agenda.find((x) => sabadoLabel(x.fecha) === reply);
+    return s ? isSabadoLleno(s) : false;
+  }
+  const key = mesesDisponibles(agenda).find((k) => mesLabel(k) === reply);
+  if (!key) return false;
+  return agenda.filter((x) => mesKey(x.fecha) === key).every(isSabadoLleno);
+}
+
+export function findSelectedSlot(rawText: string): string | null {
+  const found = BOOKING_SLOTS.find((slot) => slot === rawText.trim());
+  return found ?? null;
+}
+
+export function slotChoiceText(date: string | undefined, slot: string): string {
+  return date ? `${sabadoLabel(date)} · ${slot}` : slot;
+}
+
+function buildAskHourMessage(
+  config: DoctorAssistantConfig,
+  agenda: SabadoInfo[],
+  date?: string,
+  intro?: string
+): ChatMessage {
+  const replies = [...BOOKING_SLOTS];
+  if (date) replies.push(OTHER_SATURDAY_LABEL);
+  const encabezado = date
+    ? `${fechaLarga(date).replace(/^./, (c) => c.toUpperCase())}, de 8:30 a.m. a 12:00 m., en ${config.clinicName}.`
+    : `Las citas presenciales con el ${config.doctorName} son los sábados de 8:30 a.m. a 12:00 m., en ${config.clinicName}.`;
+  void agenda;
   return {
     id: createId(),
     sender: 'assistant',
-    variant: 'safety',
-    title: 'Esto necesita valoración presencial',
-    text: `No puedo responder eso, porque es un caso que necesita valoración presencial de un médico.\n\nSi quiere, le ayudo a agendar su cita con el ${config.doctorName}. Las citas presenciales son los sábados de 8:30 a.m. a 12:00 m.\n\n¿A qué hora le queda mejor?`,
-    footnote:
-      'Por este medio no brindamos consejos médicos, diagnósticos ni recomendaciones de medicamentos. Si es una emergencia, vaya al hospital más cercano.',
-    suggestedReplies: bookingSuggestedReplies(),
-    slotPicker: true,
+    variant: 'default',
+    text: `${intro ?? 'Con gusto.'} ${encabezado}\n\n¿A qué hora le queda mejor? Las horas tachadas ya están ocupadas.`,
+    suggestedReplies: replies,
+    picker: { kind: 'hour', date },
     timestamp: formatCurrentTime(),
   };
 }
 
-export function findSelectedSlot(rawText: string): string | null {
-  const wanted = rawText.trim().toLowerCase();
-  const found = BOOKING_SLOTS.find(
-    (slot) => slotReplyLabel(slot).toLowerCase() === wanted
+function buildAskSaturdayMessage(
+  config: DoctorAssistantConfig,
+  agenda: SabadoInfo[],
+  key: string
+): ChatMessage {
+  const sabados = agenda.filter((s) => mesKey(s.fecha) === key);
+  return {
+    id: createId(),
+    sender: 'assistant',
+    variant: 'default',
+    text: `Estos son los sábados de ${mesLabel(key).toLowerCase()} con el ${config.doctorName}. Los tachados no tienen espacio.\n\n¿Qué sábado le queda mejor?`,
+    suggestedReplies: [...sabados.map((s) => sabadoLabel(s.fecha)), OTHER_MONTH_LABEL],
+    picker: { kind: 'saturday', date: key },
+    timestamp: formatCurrentTime(),
+  };
+}
+
+function buildAskMonthMessage(
+  config: DoctorAssistantConfig,
+  agenda: SabadoInfo[],
+  intro?: string
+): ChatMessage {
+  if (agenda.length === 0) {
+    return buildAskHourMessage(config, agenda, undefined, intro);
+  }
+  const next = proximoSabadoAbierto(agenda);
+  const replies: string[] = [];
+  if (next) {
+    const { m, d } = dateParts(next.fecha);
+    replies.push(`${NEXT_SATURDAY_PREFIX}${d} ${MESES_CORTO[m - 1]}`);
+  }
+  mesesDisponibles(agenda).forEach((k) => replies.push(mesLabel(k)));
+  replies.push(REMOTE_BOOKING_LABEL);
+  return {
+    id: createId(),
+    sender: 'assistant',
+    variant: 'default',
+    text: `${intro ?? 'Con gusto.'} Las citas presenciales con el ${config.doctorName} son los sábados de 8:30 a.m. a 12:00 m., en ${config.clinicName}.\n\n¿Para qué mes quiere su cita?`,
+    suggestedReplies: replies,
+    picker: { kind: 'month' },
+    timestamp: formatCurrentTime(),
+  };
+}
+
+export function buildSlotTakenMessage(
+  config: DoctorAssistantConfig,
+  agenda: SabadoInfo[],
+  date?: string
+): ChatMessage {
+  return buildAskHourMessage(
+    config,
+    agenda,
+    date,
+    'Esa hora se acaba de ocupar. Escoja otra de las que quedan.'
   );
-  return found ?? null;
 }
 
 export function buildSlotBookingMessage(
   config: DoctorAssistantConfig,
   slot: string,
-  fecha?: string
+  date?: string,
+  fechaTexto?: string
 ): ChatMessage {
-  const diaTexto = fecha ? `el sábado ${fecha}` : 'el sábado';
+  const diaTexto = date
+    ? `el ${fechaLarga(date)}`
+    : fechaTexto
+      ? `el sábado ${fechaTexto}`
+      : 'el sábado';
   const presencialMsg = `Hola, quiero agendar una cita presencial de diabetes con el Dr. Julio Barrantes ${diaTexto} a las ${slot} en Clínica Seniors.`;
+  const botonDia = date ? sabadoLabel(date) : 'Sábado';
 
   return {
     id: createId(),
     sender: 'assistant',
     variant: 'whatsapp',
-    text: `Perfecto, ${fecha ? `sábado ${fecha}` : 'sábado'} a las ${slot}. Esa hora ya le quedó apartada. Toque el botón para escribirnos por WhatsApp y le confirmamos su cita.`,
+    text: `Perfecto, ${diaTexto} a las ${slot} Esa hora ya le quedó apartada. Toque el botón para escribirnos por WhatsApp y le confirmamos su cita.`,
     whatsappOptions: [
       {
         id: 'presencial-doctor',
-        label: `Sábado ${slot} · Escribir al Dr. Julio`,
+        label: `${botonDia} ${slot} · Escribir al Dr. Julio`,
         subtitle: `WhatsApp ${config.doctorName} · ${config.doctorWhatsappDisplay}`,
         whatsappUrl: buildWhatsAppUrl(config.doctorWhatsappNumber, presencialMsg),
       },
       {
         id: 'presencial-clinica',
-        label: `Sábado ${slot} · Escribir a la clínica`,
+        label: `${botonDia} ${slot} · Escribir a la clínica`,
         subtitle: `WhatsApp ${config.clinicName} · ${config.clinicWhatsappDisplay}`,
         whatsappUrl: buildWhatsAppUrl(config.clinicWhatsappNumber, presencialMsg),
       },
@@ -621,24 +767,45 @@ export function buildSlotBookingMessage(
   };
 }
 
-export function buildSlotTakenMessage(config: DoctorAssistantConfig): ChatMessage {
-  const base = buildAskHourMessage(config);
-  return {
-    ...base,
-    text: 'Esa hora se acaba de ocupar. Escoja otra de las que quedan (las tachadas ya no están disponibles).',
-  };
-}
-
-export function buildAskHourMessage(config: DoctorAssistantConfig): ChatMessage {
+function buildSafetyBoundaryMessage(
+  config: DoctorAssistantConfig,
+  agenda: SabadoInfo[]
+): ChatMessage {
+  const picker = buildAskMonthMessage(config, agenda);
   return {
     id: createId(),
     sender: 'assistant',
-    variant: 'default',
-    text: `Con gusto. Las citas presenciales con el ${config.doctorName} son los sábados de 8:30 a.m. a 12:00 m., en ${config.clinicName}.\n\n¿A qué hora le queda mejor? Las horas tachadas ya están ocupadas.`,
-    suggestedReplies: bookingSuggestedReplies(),
-    slotPicker: true,
+    variant: 'safety',
+    title: 'Esto necesita valoración presencial',
+    text: `No puedo responder eso, porque es un caso que necesita valoración presencial de un médico.\n\nSi quiere, le ayudo a agendar su cita con el ${config.doctorName}. Las citas presenciales son los sábados de 8:30 a.m. a 12:00 m.\n\n${agenda.length === 0 ? '¿A qué hora le queda mejor?' : '¿Para qué mes quiere su cita?'}`,
+    footnote:
+      'Por este medio no brindamos consejos médicos, diagnósticos ni recomendaciones de medicamentos. Si es una emergencia, vaya al hospital más cercano.',
+    suggestedReplies: picker.suggestedReplies,
+    picker: picker.picker,
     timestamp: formatCurrentTime(),
   };
+}
+
+function resolveBookingNavigation(
+  trimmed: string,
+  config: DoctorAssistantConfig,
+  agenda: SabadoInfo[]
+): ChatMessage | null {
+  if (trimmed === REMOTE_BOOKING_LABEL) return buildRemoteBookingMessage(config);
+  if (trimmed === OTHER_MONTH_LABEL || trimmed === OTHER_SATURDAY_LABEL) {
+    return buildAskMonthMessage(config, agenda, 'Claro.');
+  }
+  if (agenda.length === 0) return null;
+
+  if (trimmed.startsWith(NEXT_SATURDAY_PREFIX)) {
+    const next = proximoSabadoAbierto(agenda);
+    if (next) return buildAskHourMessage(config, agenda, next.fecha, 'Perfecto.');
+  }
+  const monthKey = mesesDisponibles(agenda).find((k) => mesLabel(k) === trimmed);
+  if (monthKey) return buildAskSaturdayMessage(config, agenda, monthKey);
+  const sabado = agenda.find((s) => sabadoLabel(s.fecha) === trimmed);
+  if (sabado) return buildAskHourMessage(config, agenda, sabado.fecha, 'Perfecto.');
+  return null;
 }
 
 function buildServicesMessage(config: DoctorAssistantConfig): ChatMessage {
@@ -861,7 +1028,8 @@ export function createUserMessage(text: string): ChatMessage {
 
 export function handleQuickAction(
   actionId: QuickActionId,
-  config: DoctorAssistantConfig
+  config: DoctorAssistantConfig,
+  agenda: SabadoInfo[] = []
 ): ChatMessage {
   switch (actionId) {
     case 'servicios':
@@ -875,25 +1043,22 @@ export function handleQuickAction(
     case 'modalidades':
       return buildModalitiesMessage(config);
     case 'agendar':
-      return buildAskHourMessage(config);
+      return buildAskMonthMessage(config, agenda);
   }
 }
 
 export function processUserInput(
   rawText: string,
-  config: DoctorAssistantConfig
+  config: DoctorAssistantConfig,
+  agenda: SabadoInfo[] = []
 ): ChatMessage {
   const trimmed = rawText.trim();
   const normalized = normalizeText(trimmed);
 
-  // 0. Hour chosen from the booking buttons
-  const selectedSlot = findSelectedSlot(trimmed);
-  if (selectedSlot) {
-    return buildSlotBookingMessage(config, selectedSlot);
-  }
-  if (trimmed === REMOTE_BOOKING_LABEL) {
-    return buildRemoteBookingMessage(config);
-  }
+  // 0. Navegación de los botones de agendar (mes, sábado, otro mes)
+  const navigation = resolveBookingNavigation(trimmed, config, agenda);
+  if (navigation) return navigation;
+
   // 1. Emergency triage ALWAYS overrides everything
   if (detectEmergency(normalized)) {
     return buildEmergencyMessage(config);
@@ -901,7 +1066,7 @@ export function processUserInput(
 
   // 2. Medical question, values, symptom description or medication request
   if (detectHealthProblemOrAdvice(normalized)) {
-    return buildSafetyBoundaryMessage(config);
+    return buildSafetyBoundaryMessage(config, agenda);
   }
 
   // 3. Standard FAQ & direct booking intents
@@ -916,7 +1081,7 @@ export function processUserInput(
     return buildRemoteModalityInfoMessage(config, 'en_linea');
   }
   if (intent) {
-    return handleQuickAction(intent, config);
+    return handleQuickAction(intent, config, agenda);
   }
 
   // 4. Greetings & polite closing

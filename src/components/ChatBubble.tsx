@@ -11,14 +11,14 @@ import type { ChatMessage } from '../types/clinic';
 interface ChatBubbleProps {
   message: ChatMessage;
   onSelectSuggestion: (replyText: string) => void;
-  /** Etiquetas de horas ya ocupadas (salen tachadas y sin poder tocarse) */
-  takenLabels?: string[];
+  /** Dice si un botón de agenda está ocupado (sale tachado y sin poder tocarse) */
+  isUnavailable?: (reply: string) => boolean;
 }
 
 export function ChatBubble({
   message,
   onSelectSuggestion,
-  takenLabels = [],
+  isUnavailable,
 }: ChatBubbleProps) {
   const isUser = message.sender === 'user';
   const isEmergency = message.variant === 'emergency';
@@ -233,7 +233,7 @@ export function ChatBubble({
           <div className="mt-2.5 flex flex-wrap gap-2">
             {message.suggestedReplies.map((reply) => {
               const isTaken =
-                Boolean(message.slotPicker) && takenLabels.includes(reply);
+                Boolean(message.picker) && Boolean(isUnavailable?.(reply));
               return (
                 <button
                   key={reply}

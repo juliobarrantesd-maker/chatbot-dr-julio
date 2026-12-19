@@ -20,8 +20,10 @@ import {
   createUserMessage,
   findSelectedSlot,
   handleQuickAction,
+  isReplyUnavailable,
   processUserInput,
-  slotReplyLabel,
+  slotChoiceText,
+  type SabadoInfo,
 } from './lib/receptionEngine';
 import type {
   ChatMessage,
@@ -116,6 +118,8 @@ interface AgendaReply {
   ok: boolean;
   fecha?: string;
   taken?: string[];
+  cerrado?: boolean;
+  sabados?: SabadoInfo[];
 }
 
 async function callAgenda(query: string): Promise<AgendaReply | null> {
@@ -187,24 +191,18 @@ export default function App() {
   const [inputValue, setInputValue] = useState('');
   const [isInfoSheetOpen, setIsInfoSheetOpen] = useState(false);
 
-  const [takenSlots, setTakenSlots] = useState<string[]>([]);
-  const [agendaDate, setAgendaDate] = useState<string | undefined>(undefined);
+  const [sabados, setSabados] = useState<SabadoInfo[]>([]);
   const [isBooking, setIsBooking] = useState(false);
   const lastMessageRef = useRef<HTMLDivElement | null>(null);
 
-  const refreshSlots = async () => {
-    const data = await callAgenda('?action=slots');
-    if (data?.ok) {
-      setTakenSlots(data.taken ?? []);
-      setAgendaDate(data.fecha);
-    }
+  const refreshAgenda = async () => {
+    const data = await callAgenda('');
+    if (data?.ok && data.sabados) setSabados(data.sabados);
   };
 
   useEffect(() => {
-    void refreshSlots();
+    void refreshAgenda();
   }, []);
-
-  const takenLabels = takenSlots.map(slotReplyLabel);
 
   // Al llegar una respuesta nueva, la pantalla se acomoda al INICIO de esa
   // respuesta (no al final), para que se lea completa sin tener que subir.
@@ -213,25 +211,47 @@ export default function App() {
     lastMessageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [messages]);
 
-  const sendMessage = (text: string) => {
+  const sendMessage = (text: string, from?: ChatMessage) => {
     const trimmed = text.trim();
     if (!trimmed || isBooking) return;
 
     // El paciente escogió una hora: se aparta en la agenda antes de mostrar WhatsApp
     const slot = findSelectedSlot(trimmed);
-    if (slot) {
-      if (takenSlots.includes(slot)) return;
-      setMessages((prev) => [...prev, createUserMessage(trimmed)]);
+    if (slot && from?.picker?.kind === 'hour') {
+      const date = from.picker.date;
+      const entry = sabados.find((x) => x.fecha === date);
+      if (entry && (entry.cerrado || entry.taken.includes(slot))) return;
+      setMessages((prev) => [
+        ...prev,
+        createUserMessage(slotChoiceText(date, slot)),
+      ]);
       setInputValue('');
       setIsBooking(true);
       void (async () => {
-        const data = await callAgenda(`?action=book&slot=${encodeURIComponent(slot)}`);
-        if (data?.taken) setTakenSlots(data.taken);
-        if (data?.fecha) setAgendaDate(data.fecha);
+        const query = date
+          ? `?action=book&date=${date}&slot=${encodeURIComponent(slot)}`
+          : `?action=book&slot=${encodeURIComponent(slot)}`;
+        const data = await callAgenda(query);
+        let agendaNow = sabados;
+        if (data?.sabados) {
+          agendaNow = data.sabados;
+        } else if (data && date && data.taken) {
+          agendaNow = sabados.map((x) =>
+            x.fecha === date
+              ? { ...x, taken: data.taken ?? x.taken, cerrado: Boolean(data.cerrado) }
+              : x
+          );
+        }
+        setSabados(agendaNow);
         const reply =
           data && !data.ok
-            ? buildSlotTakenMessage(DOCTOR_CONFIG)
-            : buildSlotBookingMessage(DOCTOR_CONFIG, slot, data?.fecha);
+            ? buildSlotTakenMessage(DOCTOR_CONFIG, agendaNow, date)
+            : buildSlotBookingMessage(
+                DOCTOR_CONFIG,
+                slot,
+                date,
+                date ? undefined : data?.fecha
+              );
         setMessages((prev) => [...prev, reply]);
         setIsBooking(false);
       })();
@@ -239,22 +259,22 @@ export default function App() {
     }
 
     const userMsg = createUserMessage(trimmed);
-    const assistantMsg = processUserInput(trimmed, DOCTOR_CONFIG);
+    const assistantMsg = processUserInput(trimmed, DOCTOR_CONFIG, sabados);
 
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setInputValue('');
-    if (assistantMsg.slotPicker) void refreshSlots();
+    if (assistantMsg.picker) void refreshAgenda();
   };
 
   const triggerQuickAction = (actionId: QuickActionId) => {
     const actionMeta = QUICK_ACTIONS.find((item) => item.id === actionId);
     const userLabel = actionMeta?.userPrompt ?? actionId;
     const userMsg = createUserMessage(userLabel);
-    const assistantMsg = handleQuickAction(actionId, DOCTOR_CONFIG);
+    const assistantMsg = handleQuickAction(actionId, DOCTOR_CONFIG, sabados);
 
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setIsInfoSheetOpen(false);
-    if (assistantMsg.slotPicker) void refreshSlots();
+    if (assistantMsg.picker) void refreshAgenda();
   };
 
   const handleResetChat = () => {
@@ -349,8 +369,8 @@ export default function App() {
               >
                 <ChatBubble
                   message={msg}
-                  onSelectSuggestion={(reply) => sendMessage(reply)}
-                  takenLabels={takenLabels}
+                  onSelectSuggestion={(reply) => sendMessage(reply, msg)}
+                  isUnavailable={(reply) => isReplyUnavailable(msg, reply, sabados)}
                 />
               </div>
             ))}

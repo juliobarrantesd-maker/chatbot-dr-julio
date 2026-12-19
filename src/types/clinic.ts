@@ -69,8 +69,8 @@ export interface ChatMessage {
   };
   mapsUrl?: string;
   suggestedReplies?: string[];
-  /** Mensaje con botones de hora: las horas ocupadas salen tachadas */
-  slotPicker?: boolean;
+  /** Mensaje con botones de agenda (mes, sábado u hora): lo ocupado sale tachado */
+  picker?: { kind: 'month' | 'saturday' | 'hour'; date?: string };
 }
 
 export type QuickActionId =

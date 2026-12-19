@@ -1,8 +1,11 @@
 // Puente de agenda del chatbot del Dr. Julio Barrantes.
-// Guarda las horas ocupadas del próximo sábado en una hoja de Google
-// ("Citas chatbot Dr. Julio") y se las dice al chatbot. No guarda nombres.
+// Guarda las horas ocupadas de los sábados (mes actual + 2 meses) en una hoja
+// de Google ("Citas chatbot Dr. Julio") y se las dice al chatbot. No guarda nombres.
+// Hoja: Sábado (yyyy-MM-dd) | Hora | Estado | Registrado
+//   Estado "Ocupada" = hora tomada; "Libre" = se ignora; "Cerrado" = sábado sin atención.
 var TZ = 'America/Managua';
 var SLOTS = ['8:30 a.m.', '9:00 a.m.', '9:30 a.m.', '10:00 a.m.', '10:30 a.m.', '11:00 a.m.', '11:30 a.m.'];
+var MESES_ADELANTE = 2;
 
 function hoja_() {
   var props = PropertiesService.getScriptProperties();
@@ -13,33 +16,52 @@ function hoja_() {
   sh.setName('Citas');
   sh.getRange('A:B').setNumberFormat('@');
   sh.appendRow(['Sábado', 'Hora', 'Estado', 'Registrado']);
-  sh.appendRow(['(ejemplo) 2026-12-19', '8:30 a.m.', 'Ocupada', 'Para liberar una hora: cambie Estado a Libre o borre la fila']);
   props.setProperty('SHEET_ID', ss.getId());
   return sh;
 }
 
-function proximoSabado_() {
-  var ahora = new Date();
-  var dia = parseInt(Utilities.formatDate(ahora, TZ, 'u'), 10); // 1=lunes ... 7=domingo
-  var hora = parseInt(Utilities.formatDate(ahora, TZ, 'H'), 10);
-  var faltan = (6 - dia + 7) % 7;
-  if (faltan === 0 && hora >= 12) faltan = 7;
-  var f = new Date(ahora.getTime() + faltan * 86400000);
-  return {
-    clave: Utilities.formatDate(f, TZ, 'yyyy-MM-dd'),
-    texto: Utilities.formatDate(f, TZ, 'd/M/yyyy')
-  };
+function fmt_(d, f) {
+  return Utilities.formatDate(d, TZ, f);
 }
 
-function ocupadas_(sh, clave) {
-  var filas = sh.getDataRange().getDisplayValues();
+function sabados_() {
+  var ahora = new Date();
+  var dia = parseInt(fmt_(ahora, 'u'), 10);
+  var hora = parseInt(fmt_(ahora, 'H'), 10);
+  var faltan = (6 - dia + 7) % 7;
+  if (faltan === 0 && hora >= 12) faltan = 7;
+  var y = parseInt(fmt_(ahora, 'yyyy'), 10);
+  var m = parseInt(fmt_(ahora, 'M'), 10) + MESES_ADELANTE;
+  var tope = (y + Math.floor((m - 1) / 12)) * 100 + (((m - 1) % 12) + 1);
   var out = [];
-  for (var i = 1; i < filas.length; i++) {
-    if (filas[i][0] === clave && String(filas[i][2]).toLowerCase() !== 'libre') {
-      out.push(filas[i][1]);
-    }
+  var f = new Date(ahora.getTime() + faltan * 86400000);
+  for (var i = 0; i < 30; i++) {
+    var clave = fmt_(f, 'yyyy-MM-dd');
+    var n = parseInt(clave.substr(0, 4), 10) * 100 + parseInt(clave.substr(5, 2), 10);
+    if (n > tope) break;
+    out.push(clave);
+    f = new Date(f.getTime() + 7 * 86400000);
   }
   return out;
+}
+
+function estado_(sh) {
+  var filas = sh.getDataRange().getDisplayValues();
+  var mapa = {};
+  for (var i = 1; i < filas.length; i++) {
+    var clave = filas[i][0];
+    var est = String(filas[i][2]).toLowerCase();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(clave) || est === 'libre') continue;
+    if (!mapa[clave]) mapa[clave] = { taken: [], cerrado: false };
+    if (est === 'cerrado') mapa[clave].cerrado = true;
+    else mapa[clave].taken.push(filas[i][1]);
+  }
+  return mapa;
+}
+
+function entrada_(mapa, clave) {
+  var e = mapa[clave] || { taken: [], cerrado: false };
+  return { fecha: clave, taken: e.taken, cerrado: e.cerrado };
 }
 
 function json_(obj) {
@@ -48,22 +70,39 @@ function json_(obj) {
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
-  var sab = proximoSabado_();
+  var lista = sabados_();
   var sh = hoja_();
+
   if (p.action === 'book') {
     var slot = p.slot || '';
-    if (SLOTS.indexOf(slot) < 0) return json_({ ok: false, error: 'hora invalida', fecha: sab.texto, taken: ocupadas_(sh, sab.clave) });
+    var legacy = !p.date;
+    var fecha = p.date || lista[0];
+    if (SLOTS.indexOf(slot) < 0 || lista.indexOf(fecha) < 0) {
+      var m0 = estado_(sh);
+      return json_({ ok: false, error: 'dato invalido', sabados: lista.map(function (c) { return entrada_(m0, c); }) });
+    }
     var lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try {
-      var taken = ocupadas_(sh, sab.clave);
-      if (taken.indexOf(slot) >= 0) return json_({ ok: false, fecha: sab.texto, taken: taken });
-      sh.appendRow([sab.clave, slot, 'Ocupada', Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm')]);
-      taken.push(slot);
-      return json_({ ok: true, fecha: sab.texto, taken: taken });
+      var mapa = estado_(sh);
+      var ent = entrada_(mapa, fecha);
+      var okBook = !ent.cerrado && ent.taken.indexOf(slot) < 0;
+      if (okBook) {
+        sh.appendRow([fecha, slot, 'Ocupada', fmt_(new Date(), 'yyyy-MM-dd HH:mm')]);
+        ent.taken.push(slot);
+      }
+      var res = { ok: okBook, fecha: ent.fecha, taken: ent.taken, cerrado: ent.cerrado };
+      if (legacy) res.fecha = fmt_(new Date(fecha + 'T12:00:00-06:00'), 'd/M/yyyy');
+      return json_(res);
     } finally {
       lock.releaseLock();
     }
   }
-  return json_({ ok: true, fecha: sab.texto, taken: ocupadas_(sh, sab.clave) });
+
+  var mapa2 = estado_(sh);
+  if (p.action === 'slots') {
+    var e0 = entrada_(mapa2, lista[0]);
+    return json_({ ok: true, fecha: fmt_(new Date(lista[0] + 'T12:00:00-06:00'), 'd/M/yyyy'), taken: e0.taken });
+  }
+  return json_({ ok: true, sabados: lista.map(function (c) { return entrada_(mapa2, c); }) });
 }
