@@ -114,6 +114,21 @@ export const DOCTOR_CONFIG: DoctorAssistantConfig = {
 const AGENDA_URL =
   'https://script.google.com/macros/s/AKfycbzabK8B0ooEadvdHpqXG77nzyO1uSTm7gvG1Wi_knMNnwsl0NaFkuOFtt6y1sNJL6Tjng/exec';
 
+/** Hoy en Managua (yyyy-MM-dd). El mismo día ya no se agenda. */
+function hoyManagua(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Managua',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+function soloFuturos(list: SabadoInfo[]): SabadoInfo[] {
+  const hoy = hoyManagua();
+  return list.filter((x) => x.fecha > hoy);
+}
+
 interface AgendaReply {
   ok: boolean;
   fecha?: string;
@@ -197,7 +212,7 @@ export default function App() {
 
   const refreshAgenda = async () => {
     const data = await callAgenda('');
-    if (data?.ok && data.sabados) setSabados(data.sabados);
+    if (data?.ok && data.sabados) setSabados(soloFuturos(data.sabados));
   };
 
   useEffect(() => {
@@ -234,7 +249,7 @@ export default function App() {
         const data = await callAgenda(query);
         let agendaNow = sabados;
         if (data?.sabados) {
-          agendaNow = data.sabados;
+          agendaNow = soloFuturos(data.sabados);
         } else if (data && date && data.taken) {
           agendaNow = sabados.map((x) =>
             x.fecha === date
