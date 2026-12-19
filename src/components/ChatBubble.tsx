@@ -11,9 +11,15 @@ import type { ChatMessage } from '../types/clinic';
 interface ChatBubbleProps {
   message: ChatMessage;
   onSelectSuggestion: (replyText: string) => void;
+  /** Etiquetas de horas ya ocupadas (salen tachadas y sin poder tocarse) */
+  takenLabels?: string[];
 }
 
-export function ChatBubble({ message, onSelectSuggestion }: ChatBubbleProps) {
+export function ChatBubble({
+  message,
+  onSelectSuggestion,
+  takenLabels = [],
+}: ChatBubbleProps) {
   const isUser = message.sender === 'user';
   const isEmergency = message.variant === 'emergency';
   const isSafety = message.variant === 'safety';
@@ -225,16 +231,26 @@ export function ChatBubble({ message, onSelectSuggestion }: ChatBubbleProps) {
         {/* Inline follow-up quick replies */}
         {message.suggestedReplies && message.suggestedReplies.length > 0 && (
           <div className="mt-2.5 flex flex-wrap gap-2">
-            {message.suggestedReplies.map((reply) => (
-              <button
-                key={reply}
-                type="button"
-                onClick={() => onSelectSuggestion(reply)}
-                className="min-h-[42px] rounded-xl border border-[#C7DCF3] bg-white px-3.5 py-2 text-[14px] font-medium text-[#124B99] transition-colors hover:border-[#165BB8] hover:bg-[#EEF5FC] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#165BB8]"
-              >
-                {reply}
-              </button>
-            ))}
+            {message.suggestedReplies.map((reply) => {
+              const isTaken =
+                Boolean(message.slotPicker) && takenLabels.includes(reply);
+              return (
+                <button
+                  key={reply}
+                  type="button"
+                  disabled={isTaken}
+                  aria-label={isTaken ? `${reply} (ocupada)` : reply}
+                  onClick={() => onSelectSuggestion(reply)}
+                  className={
+                    isTaken
+                      ? 'min-h-[42px] cursor-not-allowed rounded-xl border border-[#E3EAF1] bg-[#F1F4F7] px-3.5 py-2 text-[14px] font-medium text-[#9AA9B8] line-through'
+                      : 'min-h-[42px] rounded-xl border border-[#C7DCF3] bg-white px-3.5 py-2 text-[14px] font-medium text-[#124B99] transition-colors hover:border-[#165BB8] hover:bg-[#EEF5FC] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#165BB8]'
+                  }
+                >
+                  {reply}
+                </button>
+              );
+            })}
           </div>
         )}
 

@@ -547,7 +547,7 @@ function buildEmergencyMessage(config: DoctorAssistantConfig): ChatMessage {
   };
 }
 
-const BOOKING_SLOTS = [
+export const BOOKING_SLOTS = [
   '8:30 a.m.',
   '9:00 a.m.',
   '9:30 a.m.',
@@ -559,7 +559,7 @@ const BOOKING_SLOTS = [
 
 const REMOTE_BOOKING_LABEL = 'Domicilio o en línea';
 
-function slotReplyLabel(slot: string): string {
+export function slotReplyLabel(slot: string): string {
   return `Sábado ${slot}`;
 }
 
@@ -577,11 +577,12 @@ function buildSafetyBoundaryMessage(config: DoctorAssistantConfig): ChatMessage 
     footnote:
       'Por este medio no brindamos consejos médicos, diagnósticos ni recomendaciones de medicamentos. Si es una emergencia, vaya al hospital más cercano.',
     suggestedReplies: bookingSuggestedReplies(),
+    slotPicker: true,
     timestamp: formatCurrentTime(),
   };
 }
 
-function findSelectedSlot(rawText: string): string | null {
+export function findSelectedSlot(rawText: string): string | null {
   const wanted = rawText.trim().toLowerCase();
   const found = BOOKING_SLOTS.find(
     (slot) => slotReplyLabel(slot).toLowerCase() === wanted
@@ -589,17 +590,19 @@ function findSelectedSlot(rawText: string): string | null {
   return found ?? null;
 }
 
-function buildSlotBookingMessage(
+export function buildSlotBookingMessage(
   config: DoctorAssistantConfig,
-  slot: string
+  slot: string,
+  fecha?: string
 ): ChatMessage {
-  const presencialMsg = `Hola, quiero agendar una cita presencial de diabetes con el Dr. Julio Barrantes el sábado a las ${slot} en Clínica Seniors.`;
+  const diaTexto = fecha ? `el sábado ${fecha}` : 'el sábado';
+  const presencialMsg = `Hola, quiero agendar una cita presencial de diabetes con el Dr. Julio Barrantes ${diaTexto} a las ${slot} en Clínica Seniors.`;
 
   return {
     id: createId(),
     sender: 'assistant',
     variant: 'whatsapp',
-    text: `Perfecto, sábado a las ${slot}. Toque el botón para escribirnos por WhatsApp y le confirmamos su cita.`,
+    text: `Perfecto, ${fecha ? `sábado ${fecha}` : 'sábado'} a las ${slot}. Esa hora ya le quedó apartada. Toque el botón para escribirnos por WhatsApp y le confirmamos su cita.`,
     whatsappOptions: [
       {
         id: 'presencial-doctor',
@@ -614,18 +617,26 @@ function buildSlotBookingMessage(
         whatsappUrl: buildWhatsAppUrl(config.clinicWhatsappNumber, presencialMsg),
       },
     ],
-    suggestedReplies: ['Cambiar la hora'],
     timestamp: formatCurrentTime(),
   };
 }
 
-function buildAskHourMessage(config: DoctorAssistantConfig): ChatMessage {
+export function buildSlotTakenMessage(config: DoctorAssistantConfig): ChatMessage {
+  const base = buildAskHourMessage(config);
+  return {
+    ...base,
+    text: 'Esa hora se acaba de ocupar. Escoja otra de las que quedan (las tachadas ya no están disponibles).',
+  };
+}
+
+export function buildAskHourMessage(config: DoctorAssistantConfig): ChatMessage {
   return {
     id: createId(),
     sender: 'assistant',
     variant: 'default',
-    text: `Con gusto. Las citas presenciales con el ${config.doctorName} son los sábados de 8:30 a.m. a 12:00 m., en ${config.clinicName}.\n\n¿A qué hora le queda mejor?`,
+    text: `Con gusto. Las citas presenciales con el ${config.doctorName} son los sábados de 8:30 a.m. a 12:00 m., en ${config.clinicName}.\n\n¿A qué hora le queda mejor? Las horas tachadas ya están ocupadas.`,
     suggestedReplies: bookingSuggestedReplies(),
+    slotPicker: true,
     timestamp: formatCurrentTime(),
   };
 }
@@ -883,10 +894,6 @@ export function processUserInput(
   if (trimmed === REMOTE_BOOKING_LABEL) {
     return buildRemoteBookingMessage(config);
   }
-  if (trimmed === 'Cambiar la hora') {
-    return buildAskHourMessage(config);
-  }
-
   // 1. Emergency triage ALWAYS overrides everything
   if (detectEmergency(normalized)) {
     return buildEmergencyMessage(config);

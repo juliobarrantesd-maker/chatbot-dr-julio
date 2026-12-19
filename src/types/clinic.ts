@@ -69,6 +69,8 @@ export interface ChatMessage {
   };
   mapsUrl?: string;
   suggestedReplies?: string[];
+  /** Mensaje con botones de hora: las horas ocupadas salen tachadas */
+  slotPicker?: boolean;
 }
 
 export type QuickActionId =

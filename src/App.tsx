@@ -14,10 +14,14 @@ import {
 import { ChatBubble } from './components/ChatBubble';
 import { DoctorInfoPanel } from './components/DoctorInfoPanel';
 import {
+  buildSlotBookingMessage,
+  buildSlotTakenMessage,
   buildWelcomeMessage,
   createUserMessage,
+  findSelectedSlot,
   handleQuickAction,
   processUserInput,
+  slotReplyLabel,
 } from './lib/receptionEngine';
 import type {
   ChatMessage,
@@ -104,6 +108,28 @@ export const DOCTOR_CONFIG: DoctorAssistantConfig = {
   ],
 };
 
+// Puente de agenda (Google Apps Script + hoja de Google "Citas chatbot Dr. Julio")
+const AGENDA_URL =
+  'https://script.google.com/macros/s/AKfycbzabK8B0ooEadvdHpqXG77nzyO1uSTm7gvG1Wi_knMNnwsl0NaFkuOFtt6y1sNJL6Tjng/exec';
+
+interface AgendaReply {
+  ok: boolean;
+  fecha?: string;
+  taken?: string[];
+}
+
+async function callAgenda(query: string): Promise<AgendaReply | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    const res = await fetch(`${AGENDA_URL}${query}`, { signal: controller.signal });
+    clearTimeout(timer);
+    return (await res.json()) as AgendaReply;
+  } catch {
+    return null;
+  }
+}
+
 // =============================================================================
 // BOTONES DE PREGUNTAS RÁPIDAS
 // =============================================================================
@@ -161,7 +187,24 @@ export default function App() {
   const [inputValue, setInputValue] = useState('');
   const [isInfoSheetOpen, setIsInfoSheetOpen] = useState(false);
 
+  const [takenSlots, setTakenSlots] = useState<string[]>([]);
+  const [agendaDate, setAgendaDate] = useState<string | undefined>(undefined);
+  const [isBooking, setIsBooking] = useState(false);
   const lastMessageRef = useRef<HTMLDivElement | null>(null);
+
+  const refreshSlots = async () => {
+    const data = await callAgenda('?action=slots');
+    if (data?.ok) {
+      setTakenSlots(data.taken ?? []);
+      setAgendaDate(data.fecha);
+    }
+  };
+
+  useEffect(() => {
+    void refreshSlots();
+  }, []);
+
+  const takenLabels = takenSlots.map(slotReplyLabel);
 
   // Al llegar una respuesta nueva, la pantalla se acomoda al INICIO de esa
   // respuesta (no al final), para que se lea completa sin tener que subir.
@@ -172,13 +215,35 @@ export default function App() {
 
   const sendMessage = (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed || isBooking) return;
+
+    // El paciente escogió una hora: se aparta en la agenda antes de mostrar WhatsApp
+    const slot = findSelectedSlot(trimmed);
+    if (slot) {
+      if (takenSlots.includes(slot)) return;
+      setMessages((prev) => [...prev, createUserMessage(trimmed)]);
+      setInputValue('');
+      setIsBooking(true);
+      void (async () => {
+        const data = await callAgenda(`?action=book&slot=${encodeURIComponent(slot)}`);
+        if (data?.taken) setTakenSlots(data.taken);
+        if (data?.fecha) setAgendaDate(data.fecha);
+        const reply =
+          data && !data.ok
+            ? buildSlotTakenMessage(DOCTOR_CONFIG)
+            : buildSlotBookingMessage(DOCTOR_CONFIG, slot, data?.fecha);
+        setMessages((prev) => [...prev, reply]);
+        setIsBooking(false);
+      })();
+      return;
+    }
 
     const userMsg = createUserMessage(trimmed);
     const assistantMsg = processUserInput(trimmed, DOCTOR_CONFIG);
 
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setInputValue('');
+    if (assistantMsg.slotPicker) void refreshSlots();
   };
 
   const triggerQuickAction = (actionId: QuickActionId) => {
@@ -189,6 +254,7 @@ export default function App() {
 
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setIsInfoSheetOpen(false);
+    if (assistantMsg.slotPicker) void refreshSlots();
   };
 
   const handleResetChat = () => {
@@ -284,6 +350,7 @@ export default function App() {
                 <ChatBubble
                   message={msg}
                   onSelectSuggestion={(reply) => sendMessage(reply)}
+                  takenLabels={takenLabels}
                 />
               </div>
             ))}
