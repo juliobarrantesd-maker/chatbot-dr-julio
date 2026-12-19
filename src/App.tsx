@@ -114,6 +114,20 @@ export const DOCTOR_CONFIG: DoctorAssistantConfig = {
 const AGENDA_URL =
   'https://script.google.com/macros/s/AKfycbzabK8B0ooEadvdHpqXG77nzyO1uSTm7gvG1Wi_knMNnwsl0NaFkuOFtt6y1sNJL6Tjng/exec';
 
+const VISIT_ID = Math.random().toString(36).slice(2, 10);
+
+/** Anota en la hoja "Uso" qué hace el paciente (no guarda nombres ni números) */
+function logUso(ev: string, d = '') {
+  try {
+    void fetch(
+      `${AGENDA_URL}?action=log&sid=${VISIT_ID}&ev=${encodeURIComponent(ev)}&d=${encodeURIComponent(d.slice(0, 120))}`,
+      { keepalive: true }
+    ).catch(() => undefined);
+  } catch {
+    /* sin registro */
+  }
+}
+
 /** Hoy en Managua (yyyy-MM-dd). El mismo día ya no se agenda. */
 function hoyManagua(): string {
   return new Intl.DateTimeFormat('en-CA', {
@@ -217,6 +231,7 @@ export default function App() {
 
   useEffect(() => {
     void refreshAgenda();
+    logUso('abrió');
   }, []);
 
   // Al llegar una respuesta nueva, la pantalla se acomoda al INICIO de esa
@@ -229,6 +244,7 @@ export default function App() {
   const sendMessage = (text: string, from?: ChatMessage) => {
     const trimmed = text.trim();
     if (!trimmed || isBooking) return;
+    logUso(from ? 'botón' : 'escribió', trimmed);
 
     // El paciente escogió una hora: se aparta en la agenda antes de mostrar WhatsApp
     const slot = findSelectedSlot(trimmed);
@@ -258,6 +274,7 @@ export default function App() {
           );
         }
         setSabados(agendaNow);
+        logUso(data && !data.ok ? 'hora ocupada' : 'apartó hora', slotChoiceText(date, slot));
         const reply =
           data && !data.ok
             ? buildSlotTakenMessage(DOCTOR_CONFIG, agendaNow, date)
@@ -284,6 +301,7 @@ export default function App() {
   const triggerQuickAction = (actionId: QuickActionId) => {
     const actionMeta = QUICK_ACTIONS.find((item) => item.id === actionId);
     const userLabel = actionMeta?.userPrompt ?? actionId;
+    logUso('botón', userLabel);
     const userMsg = createUserMessage(userLabel);
     const assistantMsg = handleQuickAction(actionId, DOCTOR_CONFIG, sabados);
 

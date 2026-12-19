@@ -68,8 +68,29 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+function registrarUso_(p) {
+  var id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+  var ss = SpreadsheetApp.openById(id);
+  var u = ss.getSheetByName('Uso');
+  if (!u) {
+    u = ss.insertSheet('Uso');
+    u.getRange('A:D').setNumberFormat('@');
+    u.appendRow(['Fecha y hora', 'Visita', 'Qué hizo', 'Detalle']);
+  }
+  u.appendRow([
+    fmt_(new Date(), 'yyyy-MM-dd HH:mm'),
+    String(p.sid || '').slice(0, 12),
+    String(p.ev || '').slice(0, 40),
+    String(p.d || '').slice(0, 120)
+  ]);
+}
+
 function doGet(e) {
   var p = (e && e.parameter) || {};
+  if (p.action === 'log') {
+    registrarUso_(p);
+    return json_({ ok: true });
+  }
   var lista = sabados_();
   var sh = hoja_();
 
